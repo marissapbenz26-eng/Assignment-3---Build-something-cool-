@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Likeability and Attraction Predictor</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', sans-serif; background: #f5f4f0; color: #222; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2rem; }
+  .card { background: white; border-radius: 18px; box-shadow: 0 4px 32px rgba(0,0,0,0.10); max-width: 540px; width: 100%; padding: 2.2rem 2.4rem 2.4rem; }
+  h1 { font-size: 1.35rem; font-weight: 700; margin-bottom: 0.3rem; color: #1a1a2e; }
+  .subtitle { font-size: 0.82rem; color: #888; margin-bottom: 1.8rem; }
+  .trait { margin-bottom: 1.1rem; }
+  .trait-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.18rem; }
+  .trait-name { font-size: 0.9rem; font-weight: 600; color: #333; }
+  .trait-right { display: flex; gap: 0.8rem; align-items: baseline; }
+  .trait-hint { font-size: 0.72rem; color: #aaa; font-style: italic; }
+  .trait-val { font-size: 0.82rem; color: #666; width: 2.2rem; text-align: right; }
+  input[type=range] { width: 100%; accent-color: #5c6bc0; cursor: pointer; }
+  .range-labels { display: flex; justify-content: space-between; font-size: 0.68rem; color: #ccc; margin-top: 0.1rem; }
+  .divider { border: none; border-top: 1px solid #eee; margin: 1.6rem 0; }
+  .outputs { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .output-box { background: #f8f7ff; border-radius: 12px; padding: 1rem 1.2rem; }
+  .out-label { font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #888; margin-bottom: 0.5rem; }
+  .out-value { font-size: 2rem; font-weight: 800; color: #1a1a2e; line-height: 1; }
+  .out-pct { font-size: 0.78rem; color: #aaa; margin-top: 0.15rem; }
+  .meter { height: 8px; border-radius: 4px; background: #e8e8f0; margin-top: 0.6rem; overflow: hidden; }
+  .meter-fill { height: 100%; border-radius: 4px; transition: width 0.2s ease; }
+  .meter-like .meter-fill { background: linear-gradient(90deg, #667eea, #764ba2); }
+  .meter-attr .meter-fill { background: linear-gradient(90deg, #f093fb, #f5576c); }
+  .r2-note { font-size: 0.73rem; color: #bbb; margin-top: 1.3rem; text-align: center; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Likeability and Attraction Predictor</h1>
+  <p class="subtitle">Set your Big Five scores to see how likeable and attractive others are predicted to find you.</p>
+
+  <div id="sliders"></div>
+  <hr class="divider">
+  <div class="outputs">
+    <div class="output-box">
+      <div class="out-label">Liking</div>
+      <div class="out-value" id="val-like">–</div>
+      <div class="out-pct" id="pct-like"></div>
+      <div class="meter meter-like"><div class="meter-fill" id="bar-like" style="width:0%"></div></div>
+    </div>
+    <div class="output-box">
+      <div class="out-label">Attraction</div>
+      <div class="out-value" id="val-attr">–</div>
+      <div class="out-pct" id="pct-attr"></div>
+      <div class="meter meter-attr"><div class="meter-fill" id="bar-attr" style="width:0%"></div></div>
+    </div>
+  </div>
+  <p class="r2-note">Model fit: Liking R²=0.08 · Attraction R²=0.08 &nbsp;·&nbsp; Linear regression on N=206 participants</p>
+</div>
+
+<script>
+const M = {"traits": ["Extraversion", "Agreeableness", "Conscientiousness", "Neuroticism", "Openness"], "directions": ["\u2191 higher", "\u2193 lower", "\u2191 higher", "\u2193 lower", "\u2191 higher"], "coef_like": [2.795183174048812, -1.075372832740155, -0.2397162579951419, -1.0109634068934705, 3.9897706414292347], "intercept_like": 36.09596072057287, "coef_attr": [4.25936322803472, -2.0279664317283475, 1.1314629875358926, 0.2762899787260164, 3.3105564197452697], "intercept_attr": 9.466849363587972, "r2_like": 0.08299259954165217, "r2_attr": 0.08472795183234416, "sl_min": 0.0, "sl_max": 6.0, "sl_mean": [3.4805825242718447, 1.7524271844660195, 4.385922330097087, 2.262135922330097, 4.276699029126213], "like_min": 22.13964573480026, "like_max": 76.80568361344115, "attr_min": -2.7009492267821127, "attr_max": 63.332885047839355, "n": 206};
+
+const container = document.getElementById("sliders");
+const sliders = [];
+
+M.traits.forEach((name, i) => {
+  const wrap = document.createElement("div");
+  wrap.className = "trait";
+  wrap.innerHTML = `
+    <div class="trait-header">
+      <span class="trait-name">${name}</span>
+      <span class="trait-right">
+        <span class="trait-hint">${M.directions[i]} = more liked</span>
+        <span class="trait-val" id="lbl-${i}">${M.sl_mean[i].toFixed(1)}</span>
+      </span>
+    </div>
+    <input type="range" id="sl-${i}"
+      min="${M.sl_min}" max="${M.sl_max}" step="0.1"
+      value="${M.sl_mean[i].toFixed(1)}">
+    <div class="range-labels"><span>${M.sl_min}</span><span>${M.sl_max}</span></div>
+  `;
+  container.appendChild(wrap);
+  const sl = document.getElementById(`sl-${i}`);
+  sl.addEventListener("input", () => {
+    document.getElementById(`lbl-${i}`).textContent = parseFloat(sl.value).toFixed(1);
+    update();
+  });
+  sliders.push(sl);
+});
+
+function clamp(v, lo, hi) { return Math.min(Math.max(v, lo), hi); }
+
+function update() {
+  const vals = sliders.map(s => parseFloat(s.value));
+  let like = M.intercept_like, attr = M.intercept_attr;
+  vals.forEach((v, i) => { like += M.coef_like[i] * v; attr += M.coef_attr[i] * v; });
+
+  const likePct = clamp((like - M.like_min) / (M.like_max - M.like_min) * 100, 0, 100);
+  const attrPct = clamp((attr - M.attr_min) / (M.attr_max - M.attr_min) * 100, 0, 100);
+
+  document.getElementById("val-like").textContent = like.toFixed(2);
+  document.getElementById("val-attr").textContent = attr.toFixed(2);
+  document.getElementById("pct-like").textContent = likePct.toFixed(0) + "% of max possible";
+  document.getElementById("pct-attr").textContent = attrPct.toFixed(0) + "% of max possible";
+  document.getElementById("bar-like").style.width = likePct + "%";
+  document.getElementById("bar-attr").style.width = attrPct + "%";
+}
+
+update();
+</script>
+</body>
+</html>
